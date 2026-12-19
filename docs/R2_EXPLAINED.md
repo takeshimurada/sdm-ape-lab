@@ -63,10 +63,8 @@
 
 ## ✅ 지금 해야 할 것
 
-### 1. Public Development URL 활성화
-1. R2 버킷 → Settings (또는 General)
-2. "Public Development URL" 섹션
-3. **"Enable" 버튼 클릭**
+### 1. 기존 버킷 확인
+사이트는 R2 바인딩을 이용해 `/api/media/<파일명>`으로 파일을 제공합니다. Public Development URL은 활성화할 필요가 없습니다.
 
 ### 2. R2 바인딩 (이미 했다면 생략)
 1. Pages → Settings → Functions
@@ -86,7 +84,7 @@
 ### Public Development URL
 - **개발용**이므로 속도 제한 있을 수 있음
 - 프로덕션에서는 Custom Domain 권장
-- 하지만 지금은 Public Development URL로도 충분!
+- 이 사이트는 Pages Functions로 파일을 제공합니다.
 
 ---
 
@@ -103,4 +101,4 @@
 - **R2 = 클라우드 파일 저장소**
 - **무료 플랜 있음** (10GB/월)
 - **크레딧 카드는 초과 시 결제용** (일반 사용 시 요금 없음)
-- **Public Development URL 활성화하면 파일 접근 가능**
+- **UPLOADS_R2 바인딩으로 파일 접근 가능**

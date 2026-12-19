@@ -1,6 +1,37 @@
 // Cloudflare Pages Functions
 // /api/archive 엔드포인트
 
+const legacyR2Origin = 'https://pub-01582ca186e5491191db855c51b663c1.r2.dev';
+
+function resolveMediaUrl(media, env) {
+  if (!env.UPLOADS_R2 || !['image', 'video'].includes(media.type)) {
+    return media;
+  }
+
+  try {
+    const url = new URL(media.url);
+    if (url.origin === legacyR2Origin) {
+      const key = decodeURIComponent(url.pathname.slice(1));
+      if (/^\d+-[^/\\]+$/.test(key)) {
+        return { ...media, url: `/api/media/${encodeURIComponent(key)}` };
+      }
+    }
+  } catch {
+    return media;
+  }
+
+  return media;
+}
+
+function resolveArchiveMedia(data, env) {
+  return data.map(item => ({
+    ...resolveMediaUrl(item, env),
+    ...(Array.isArray(item.media) && {
+      media: item.media.map(media => resolveMediaUrl(media, env)),
+    }),
+  }));
+}
+
 // GET: Archive 데이터 읽기
 export async function onRequestGet(context) {
   try {
@@ -23,7 +54,7 @@ export async function onRequestGet(context) {
       }
       
       const data = await response.json();
-      return new Response(JSON.stringify(data), {
+      return new Response(JSON.stringify(resolveArchiveMedia(data, context.env)), {
         headers: {
           'Content-Type': 'application/json',
           'Access-Control-Allow-Origin': '*',
@@ -46,7 +77,7 @@ export async function onRequestGet(context) {
         // KV에 자동으로 저장 (다음부터는 KV 사용)
         if (fallbackData && fallbackData.length > 0) {
           await kv.put('archive', JSON.stringify(fallbackData));
-          return new Response(JSON.stringify(fallbackData), {
+          return new Response(JSON.stringify(resolveArchiveMedia(fallbackData, context.env)), {
             headers: {
               'Content-Type': 'application/json',
               'Access-Control-Allow-Origin': '*',
@@ -56,7 +87,7 @@ export async function onRequestGet(context) {
       }
     }
     
-    return new Response(JSON.stringify(kvData || []), {
+    return new Response(JSON.stringify(resolveArchiveMedia(kvData || [], context.env)), {
       headers: {
         'Content-Type': 'application/json',
         'Access-Control-Allow-Origin': '*',
@@ -72,7 +103,7 @@ export async function onRequestGet(context) {
       
       if (response.ok) {
         const fallbackData = await response.json();
-        return new Response(JSON.stringify(fallbackData), {
+        return new Response(JSON.stringify(resolveArchiveMedia(fallbackData, context.env)), {
           headers: {
             'Content-Type': 'application/json',
             'Access-Control-Allow-Origin': '*',

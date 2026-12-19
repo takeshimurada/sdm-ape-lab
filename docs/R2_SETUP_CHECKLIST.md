@@ -23,20 +23,10 @@
 
 ---
 
-### ✅ 2단계: R2 Public Development URL 활성화 (중요!)
+### ✅ 2단계: 기존 이미지 버킷 확인
 
-1. **생성한 버킷 클릭**
-   - `sdm-ape-lab-uploads` 버킷 선택
-
-2. **"Settings" 탭 (또는 "General" 탭) 클릭**
-
-3. **"Public Development URL" 섹션 찾기**
-   - "Enable" 버튼 클릭
-   - 활성화 완료!
-
-**왜 필요한가?**
-- Public Development URL이 활성화되어야 업로드한 파일에 접근할 수 있습니다
-- 형식: `https://pub-<account-id>.r2.dev/<bucket-name>/<filename>`
+- 기존 파일이 있는 R2 버킷을 선택합니다.
+- 사이트는 `/api/media/<파일명>` 경로를 사용하며 Public Development URL 활성화가 필요하지 않습니다.
 
 ---
 
@@ -95,12 +85,12 @@
 - ✅ Variable name이 정확히 `UPLOADS_R2`인지 확인
 
 ### 파일이 업로드되지만 보이지 않음
-- ✅ R2 Public Development URL이 활성화되어 있는지 확인
+- ✅ 해당 Pages 환경에 `UPLOADS_R2`가 연결되어 있는지 확인
 - ✅ R2 버킷에서 파일이 업로드되었는지 확인
 - ✅ 브라우저 콘솔에서 에러 확인
 
 ### 업로드는 되지만 URL이 작동하지 않음
-- ✅ R2 Public Development URL 형식 확인
+- ✅ `/api/media/<파일명>` 응답 확인
 - ✅ 파일명에 특수문자가 있는지 확인 (URL 인코딩 필요할 수 있음)
 
 ---
@@ -123,7 +113,7 @@
 ## ✅ 완료 체크리스트
 
 - [ ] R2 버킷 생성 (`sdm-ape-lab-uploads`)
-- [ ] R2 Public Development URL 활성화
+- [ ] 기존 R2 파일 확인
 - [ ] Cloudflare Pages에 R2 바인딩 추가 (`UPLOADS_R2`)
 - [ ] 코드 배포 확인
 - [ ] 로컬에서 업로드 테스트

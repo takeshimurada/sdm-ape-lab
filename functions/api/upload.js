@@ -3,6 +3,13 @@
 
 // POST: 파일 업로드
 export async function onRequestPost(context) {
+  if (context.env.R2_MEDIA_READ_ONLY === 'true') {
+    return new Response(JSON.stringify({ error: '미리보기 환경에서는 파일을 업로드할 수 없습니다.' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const formData = await context.request.formData();
     const file = formData.get('file');
@@ -56,7 +63,7 @@ export async function onRequestPost(context) {
       return new Response(JSON.stringify({ 
         error: 'R2가 설정되지 않았습니다.',
         message: 'Cloudflare Dashboard에서 R2를 설정해주세요.',
-        instruction: '1. R2 버킷 생성 (sdm-ape-lab-uploads)\n2. Public Development URL 활성화\n3. Pages → Settings → Functions → R2 Bucket Bindings에 UPLOADS_R2 추가'
+        instruction: '1. R2 버킷 확인 (sdm-ape-lab-uploads)\n2. Pages → Settings → Functions → R2 Bucket Bindings에 UPLOADS_R2 추가'
       }), {
         status: 500,
         headers: {
@@ -71,27 +78,13 @@ export async function onRequestPost(context) {
     const filename = `${timestamp}-${file.name}`;
     
     // R2에 업로드
-    await r2.put(filename, file.stream(), {
+    await r2.put(filename, file, {
       httpMetadata: {
         contentType: file.type,
       },
     });
     
-    // R2 Public Development URL 또는 커스텀 도메인 사용
-    // 환경변수 R2_PUBLIC_BASE_URL 이 설정되어 있으면 해당 값을 기준으로 공개 URL 생성
-    // 예: https://pub-xxxxxxx.r2.dev/sdm-ape-lab-uploads
-    const base = context.env.R2_PUBLIC_BASE_URL;
-    let fileUrl;
-
-    if (base && typeof base === 'string' && base.length > 0) {
-      // 마지막 슬래시 제거 후 파일명 인코딩하여 붙이기
-      const trimmed = base.replace(/\/+$/, '');
-      fileUrl = `${trimmed}/${encodeURIComponent(filename)}`;
-    } else {
-      // 아직 Public URL 설정 전이라면 예전처럼 상대 경로 반환
-      // (로컬 백엔드나, 추후 다른 라우팅을 위해)
-      fileUrl = `/uploads/${filename}`;
-    }
+    const fileUrl = `/api/media/${encodeURIComponent(filename)}`;
     
     return new Response(JSON.stringify({
       success: true,
