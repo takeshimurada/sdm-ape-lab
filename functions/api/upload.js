@@ -3,6 +3,13 @@
 
 // POST: 파일 업로드
 export async function onRequestPost(context) {
+  if (context.env.R2_MEDIA_READ_ONLY === 'true') {
+    return new Response(JSON.stringify({ error: '미리보기 환경에서는 파일을 업로드할 수 없습니다.' }), {
+      status: 403,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   try {
     const formData = await context.request.formData();
     const file = formData.get('file');
