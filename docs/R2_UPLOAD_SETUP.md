@@ -27,17 +27,9 @@
 
 ---
 
-### 2단계: R2 Public Development URL 활성화
+### 2단계: 기존 R2 파일 확인
 
-업로드된 파일을 직접 URL로 접근하려면:
-
-1. 생성한 버킷 클릭
-2. "Settings" 탭 (또는 "General" 탭)
-3. "Public Development URL" 섹션 찾기
-4. "Enable" 버튼 클릭
-5. 활성화 완료
-
-**중요**: Public Development URL을 활성화하면 파일에 공개적으로 접근할 수 있는 URL이 생성됩니다.
+사이트는 `/api/media/<파일명>`을 통해 R2 파일을 읽습니다. Public Development URL과 `R2_PUBLIC_BASE_URL` 설정은 필요하지 않습니다. 기존 포트폴리오의 `r2.dev` 주소는 Archive API가 같은 사이트의 미디어 경로로 변환합니다.
 
 ---
 
@@ -52,11 +44,13 @@
    - **R2 bucket**: 위에서 생성한 `sdm-ape-lab-uploads` 선택
    - **Save** 클릭
 
+프로덕션과 미리보기 환경의 `UPLOADS_R2`가 기존 파일이 들어 있는 버킷을 가리키는지 확인하세요. 미리보기에서 기존 Archive를 확인하려면 해당 Archive KV 데이터도 필요합니다.
+
 ---
 
 ### 4단계: 코드 추가
 
-`functions/api/upload.js` 파일을 생성해야 합니다.
+`functions/api/upload.js`에서 파일을 저장하고 `functions/api/media/[key].js`에서 읽습니다.
 
 ---
 
@@ -93,8 +87,8 @@
 
 ### 파일이 보이지 않는 경우
 1. R2 버킷에서 파일이 업로드되었는지 확인
-2. Public Access가 설정되었는지 확인
-3. URL이 올바른지 확인
+2. 해당 Pages 환경의 `UPLOADS_R2` 바인딩 확인
+3. `/api/media/<파일명>` 응답 확인 (404는 파일 없음, 503은 바인딩 없음)
 
 ---
 
