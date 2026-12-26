@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 // Archive item type - 블로그 스타일
 interface ArchiveItem {
   id: number;
+  hidden?: boolean;
   type: 'image' | 'video' | 'youtube' | 'text' | 'website';
   url: string;
   media?: Array<{
@@ -233,9 +234,77 @@ interface GuestBookEntry {
   time?: string;
 }
 
+interface ArchiveSession {
+  authorization: string;
+  items: ArchiveItem[];
+}
+
 const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
+  const [session, setSession] = useState<ArchiveSession | null>(null);
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+
+  const login = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending) return;
+    const password = new FormData(event.currentTarget).get('password');
+    if (!password) return;
+    setPending(true);
+    setError('');
+    try {
+      const authorization = `Bearer ${encodeURIComponent(String(password))}`;
+      const response = await fetch('/api/archive', {
+        headers: { Authorization: authorization },
+        cache: 'no-store',
+        redirect: 'error',
+      });
+      if (response.status === 401) {
+        setError('비밀번호를 확인해 주세요.');
+        return;
+      }
+      if (!response.ok) throw new Error('Archive unavailable');
+      const items = await response.json();
+      if (!Array.isArray(items)) throw new Error('Invalid archive');
+      setSession({ authorization, items });
+    } catch {
+      setError('목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  if (session) return <AdminDashboard session={session} onExit={onExit} />;
+
+  return (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black p-6 text-white">
+      <form onSubmit={login} className="w-full max-w-sm space-y-5">
+        <h1 className="text-2xl font-bold">관리자 로그인</h1>
+        <label className="block text-sm text-white/80">
+          비밀번호
+          <input
+            autoFocus
+            required
+            autoComplete="current-password"
+            name="password"
+            type="password"
+            className="mt-2 w-full rounded-lg border border-white/25 bg-gray-900 px-4 py-3 focus:border-pink-400"
+          />
+        </label>
+        {error && <p role="alert" className="text-sm text-pink-300">{error}</p>}
+        <div className="flex gap-3">
+          <button type="submit" disabled={pending} className="flex-1 rounded-lg bg-pink-600 py-3 font-semibold disabled:opacity-50">
+            {pending ? '확인 중…' : '로그인'}
+          </button>
+          <button type="button" onClick={onExit} className="rounded-lg bg-gray-800 px-5">취소</button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+const AdminDashboard: React.FC<{ onExit: () => void; session: ArchiveSession }> = ({ onExit, session }) => {
   const [activeTab, setActiveTab] = useState<'archive' | 'guestbook'>('archive');
-  const [items, setItems] = useState<ArchiveItem[]>([]);
+  const [items, setItems] = useState<ArchiveItem[]>(session.items);
   const [editingItem, setEditingItem] = useState<ArchiveItem | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [message, setMessage] = useState('');
@@ -248,27 +317,9 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
 
   // 📖 데이터 로드 (API에서)
   useEffect(() => {
-    loadData();
     loadGuestbookData();
   }, []);
 
-  const loadData = async () => {
-    try {
-      // Archive도 항상 Cloudflare Pages KV 사용 (로컬과 Cloudflare 동기화)
-      const backendUrl = getBackendUrl(); // Cloudflare Pages URL
-      const apiUrl = backendUrl ? `${backendUrl}/api/archive` : '/api/archive';
-      
-      const res = await fetch(apiUrl, { cache: 'no-store' });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const data = await res.json();
-      setItems(data);
-    } catch (err) {
-      console.error('Failed to load data:', err);
-      setMessage('❌ 데이터 로드 실패');
-    }
-  };
 
   // 📖 방명록 데이터 로드 (항상 Cloudflare Pages KV 사용)
   const loadGuestbookData = async () => {
@@ -404,37 +455,35 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
 
   // 💾 데이터 저장 (API로) - Cloudflare Pages KV 사용
   const saveData = async (data: ArchiveItem[]) => {
+    if (saving) return false;
     setSaving(true);
     try {
-      // Archive도 Cloudflare Pages KV 사용 (로컬과 Cloudflare 동기화)
-      const backendUrl = getBackendUrl(); // Cloudflare Pages URL
-      const apiUrl = backendUrl ? `${backendUrl}/api/archive` : '/api/archive';
-      
-      const res = await fetch(apiUrl, {
+      const response = await fetch('/api/archive', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
+        headers: { 'Content-Type': 'application/json', Authorization: session.authorization },
+        body: JSON.stringify(data),
       });
-
-      if (res.ok) {
-        // 항상 Cloudflare Pages KV에 저장됨
-        setMessage('✅ 저장 완료! 바로 반영되었습니다.');
-        setTimeout(() => setMessage(''), 3000);
-      } else {
-        const errorData = await res.json().catch(() => ({ error: '저장 실패' }));
-        if (errorData.error && errorData.error.includes('KV가 설정되지 않았습니다')) {
-          setMessage(`⚠️ ${errorData.error}\n\n${errorData.message || ''}\n\nCloudflare Dashboard에서 ARCHIVE_KV를 설정해주세요.`);
-          setTimeout(() => setMessage(''), 10000);
-        } else {
-          throw new Error('저장 실패');
-        }
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || '저장에 실패했습니다.');
       }
-    } catch (err) {
-      console.error('Save error:', err);
-      setMessage('❌ 저장 중 오류가 발생했습니다.');
+      setItems(data);
+      setMessage('저장했습니다. 공개 목록에 반영되기까지 잠시 걸릴 수 있습니다.');
+      setTimeout(() => setMessage(''), 3000);
+      return true;
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : '저장에 실패했습니다.');
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleVisibility = (item: ArchiveItem) => {
+    const updatedItems = items.map(entry =>
+      entry.id === item.id ? { ...entry, hidden: !entry.hidden } : entry
+    );
+    return saveData(updatedItems);
   };
 
   // 📤 파일 업로드 (이미지/비디오) - 여러 파일 지원
@@ -539,23 +588,17 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
       );
     }
 
-    setItems(updatedItems);
-    await saveData(updatedItems);
-    
-    setEditingItem(null);
-    setIsAdding(false);
+    if (await saveData(updatedItems)) {
+      setEditingItem(null);
+      setIsAdding(false);
+    }
   };
 
   // 프로젝트 삭제
   const handleDelete = async (id: number) => {
     if (!confirm('정말 삭제하시겠습니까?')) return;
     
-    const updatedItems = items.filter(item => item.id !== id);
-    setItems(updatedItems);
-    await saveData(updatedItems);
-    
-    setMessage('🗑️ 삭제 완료!');
-    setTimeout(() => setMessage(''), 3000);
+    await saveData(items.filter(item => item.id !== id));
   };
 
   const handleMoveMedia = (fromIndex: number, toIndex: number) => {
@@ -589,10 +632,10 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
 
   return (
     <div className="fixed inset-0 bg-black z-50 overflow-y-auto">
-      <div className="min-h-screen px-8 py-20">
+      <div className="min-h-screen px-4 pt-36 pb-16 md:px-8 md:pt-32">
         {/* Header */}
         <div className="max-w-6xl mx-auto mb-8">
-          <div className="flex justify-between items-center mb-6">
+          <div className="flex flex-wrap justify-between items-center gap-4 mb-6">
             <div>
               <h1 
                 className="text-3xl font-bold text-white mb-2"
@@ -601,7 +644,7 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                 관리자 페이지
               </h1>
               <p className="text-gray-400 text-sm">
-                프로젝트를 추가/수정/삭제하면 <strong className="text-pink-400">즉시 반영</strong>됩니다!
+                숨긴 게시물은 관리자 목록에 보관되며 언제든 다시 공개할 수 있습니다.
               </p>
             </div>
             <button
@@ -616,6 +659,7 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           <AnimatePresence>
             {message && (
               <motion.div
+                role="status"
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
@@ -657,6 +701,7 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
           {activeTab === 'archive' && (
             <button
               onClick={handleAdd}
+              disabled={saving}
               className="px-6 py-3 bg-pink-500 hover:bg-pink-600 text-white rounded-lg font-semibold transition-colors mb-6"
               style={{ fontFamily: 'Dotum, "돋움", sans-serif' }}
             >
@@ -670,22 +715,22 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
         <div className="max-w-6xl mx-auto">
           {/* Projects List - Text-based like Jon Rafman */}
           <div className="space-y-1">
-            {items.map((item) => (
+            {[...items].sort((first, second) => second.id - first.id).map(item => (
               <motion.div
                 key={item.id}
                 initial={{ opacity: 0, x: -10 }}
                 animate={{ opacity: 1, x: 0 }}
-                className="group flex items-center justify-between py-3 px-4 rounded-lg hover:bg-gray-900 transition-colors"
+                className="flex flex-col gap-3 py-3 px-3 rounded-lg hover:bg-gray-900 sm:flex-row sm:items-center"
               >
-                <div className="flex items-center gap-4 flex-1">
-                  <span className="text-gray-500 text-sm font-mono">
-                    [{String(item.id).padStart(3, '0')}]
+                <div className="flex min-w-0 items-center gap-3 flex-1">
+                  <span className={`shrink-0 rounded px-2 py-1 text-xs ${item.hidden ? 'bg-gray-800 text-gray-300' : 'bg-emerald-400/10 text-emerald-300'}`}>
+                    {item.hidden ? '숨김' : '공개'}
                   </span>
                   <span className="text-white/60">
                     {item.type === 'youtube' ? '𓆛' : item.type === 'video' ? '𓁹' : '𓉔'}
                   </span>
                   <span 
-                    className="text-white"
+                    className="min-w-0 break-words text-white"
                     style={{ 
                       fontFamily: /[\u3131-\uD79D]/.test(item.title) 
                         ? 'Dotum, "돋움", sans-serif' 
@@ -694,14 +739,24 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                   >
                     {item.title}
                   </span>
-                  <span className="text-gray-600 text-sm font-mono ml-auto">
+                  <span className="shrink-0 text-gray-400 text-sm font-mono ml-auto">
                     {item.year}
                   </span>
                 </div>
 
                 {/* Actions */}
-                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex shrink-0 gap-2 self-end sm:self-auto">
                   <button
+                    type="button"
+                    disabled={saving}
+                    aria-label={`${item.title} ${item.hidden ? '다시 공개' : '숨기기'}`}
+                    onClick={() => handleVisibility(item)}
+                    className="rounded border border-white/30 px-3 py-1.5 text-sm text-white hover:bg-white/10 disabled:opacity-50"
+                  >
+                    {item.hidden ? '다시 공개' : '숨기기'}
+                  </button>
+                  <button
+                    disabled={saving}
                     onClick={() => {
                       setEditingItem(item);
                       setIsAdding(false);
@@ -711,6 +766,7 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                     수정
                   </button>
                   <button
+                    disabled={saving}
                     onClick={() => handleDelete(item.id)}
                     className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white text-sm rounded transition-colors"
                   >
@@ -850,6 +906,15 @@ const AdminPage: React.FC<{ onExit: () => void }> = ({ onExit }) => {
                 >
                   {isAdding ? '새 프로젝트 추가' : '프로젝트 수정'}
                 </h2>
+
+                <label className="mb-5 flex items-center gap-2 text-sm text-white">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingItem.hidden)}
+                    onChange={event => setEditingItem({ ...editingItem, hidden: event.target.checked })}
+                  />
+                  공개 목록에서 숨기기
+                </label>
 
                 {/* Type Selection */}
                 <div className="mb-4">

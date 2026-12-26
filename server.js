@@ -1,4 +1,5 @@
 import express from 'express';
+import { isArchiveAdmin, selectArchive, validArchive } from './archive-access.js';
 import multer from 'multer';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
@@ -66,48 +67,37 @@ const upload = multer({
 });
 
 // Archive 데이터 파일 경로
-const ARCHIVE_DATA_PATH = join(__dirname, 'public', 'archive-data.json');
+const ARCHIVE_DATA_PATH = join(__dirname, 'archive.local');
+const ARCHIVE_SEED_PATH = join(__dirname, 'public', 'archive-data.json');
 
 // Guestbook 데이터 파일 경로
 const GUESTBOOK_DATA_PATH = join(__dirname, 'public', 'guestbook-data.json');
 
 // 📖 Archive 데이터 읽기
+app.use('/api/archive', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.vary('Authorization');
+  const admin = isArchiveAdmin(req.get('Authorization'), process.env.ADMIN_PASSWORD);
+  if (!admin && (req.method === 'POST' || req.get('Authorization') !== undefined)) {
+    return res.status(401).json({ error: '관리자 인증이 필요합니다.' });
+  }
+  res.locals.admin = admin;
+  next();
+});
+
 app.get('/api/archive', async (req, res) => {
-  try {
-    const data = await fs.readFile(ARCHIVE_DATA_PATH, 'utf-8');
-    res.json(JSON.parse(data));
-  } catch (error) {
-    // 파일이 없으면 빈 배열 반환
-    console.log('Archive data not found, returning empty array');
-    res.json([]);
-  }
+  const source = existsSync(ARCHIVE_DATA_PATH) ? ARCHIVE_DATA_PATH : ARCHIVE_SEED_PATH;
+  const items = JSON.parse(await fs.readFile(source, 'utf-8'));
+  res.json(selectArchive(items, res.locals.admin));
 });
 
-// 💾 Archive 데이터 저장 (전체)
 app.post('/api/archive', async (req, res) => {
-  try {
-    const data = req.body;
-    
-    // 데이터 검증
-    if (!Array.isArray(data)) {
-      return res.status(400).json({ error: '배열 형식의 데이터가 필요합니다.' });
-    }
-    
-    // JSON 파일로 저장
-    await fs.writeFile(
-      ARCHIVE_DATA_PATH,
-      JSON.stringify(data, null, 2),
-      'utf-8'
-    );
-    
-    console.log('✅ Archive data saved successfully');
-    res.json({ success: true, message: '저장되었습니다.' });
-  } catch (error) {
-    console.error('❌ Save error:', error);
-    res.status(500).json({ error: '저장 중 오류가 발생했습니다.' });
+  if (!validArchive(req.body)) {
+    return res.status(400).json({ error: '게시물 형식을 확인해 주세요.' });
   }
+  await fs.writeFile(ARCHIVE_DATA_PATH, JSON.stringify(req.body, null, 2), 'utf-8');
+  res.json({ success: true });
 });
-
 // 📤 파일 업로드 (이미지/비디오)
 app.post('/api/upload', upload.single('file'), async (req, res) => {
   try {

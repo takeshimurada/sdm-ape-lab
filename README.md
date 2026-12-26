@@ -26,11 +26,12 @@ npm run dev:full
 ## Admin
 
 - 열기: `Ctrl + Shift + A` (Mac: `Cmd + Shift + A`)
-- 비밀번호: `sdmapelab2025`
+- Archive는 서버 환경 변수 `ADMIN_PASSWORD`로 인증합니다. Cloudflare Pages의 Production 환경에 새 비밀 값으로 설정한 뒤 배포하세요. 로컬에서는 `ADMIN_PASSWORD`를 설정한 셸에서 `npm run dev:full`을 실행합니다.
+- Archive의 숨기기 / 다시 공개 버튼으로 게시물의 노출을 변경합니다. 기존 게시물은 기본 공개입니다. 숨긴 글은 공개 목록과 공개 API 응답에서 제외되지만 이미 공유한 파일 및 외부 링크는 직접 열 수 있습니다.
 
 ## Admin Architecture
 
-- 로컬: `server.js`가 `public/archive-data.json`, `public/guestbook-data.json`를 읽고/씀
+- 로컬: Archive는 `public/archive-data.json`에서 시작하며 수정본은 Git에서 제외한 `archive.local`에 저장합니다.
 - 로컬 업로드: `public/uploads/`에 저장, URL은 `/uploads/파일명`
 - 배포(Pages): `functions/api/upload.js`가 **R2(UPLOADS_R2)** 로 업로드, 공개 URL 반환
 - 업로드 가능 형식: JPEG, PNG, GIF, WebP, MP4, WebM, QuickTime (최대 50MB)

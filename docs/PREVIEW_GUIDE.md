@@ -136,7 +136,7 @@ npm run server
 
 ### 5. 관리자 페이지
 - `Ctrl+Shift+A` 또는 `Ctrl+Shift+E`로 접속
-- 비밀번호: `sdmapelab2025`
+- 비밀번호는 서버의 `ADMIN_PASSWORD` 환경 변수에서 설정합니다.
 - 파일 업로드 및 Archive 관리
 
 ---
