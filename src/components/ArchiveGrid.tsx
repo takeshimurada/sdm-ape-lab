@@ -1,83 +1,32 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import ArchiveDetailPage from './ArchiveDetailPage';
+import ArchiveDetailPage, { type ArchiveItem as DetailItem } from './ArchiveDetailPage';
 
-// Archive item type definition - 블로그 스타일
-export interface ArchiveItem {
-  id: number;
-  type: 'image' | 'video' | 'youtube' | 'text' | 'website'; // website 타입 추가
-  url: string; // 메인 URL (website 타입인 경우 외부 링크)
-  media?: Array<{ // 여러 미디어 지원
-    type: 'image' | 'video' | 'youtube';
-    url: string;
-  }>;
-  title: string;
-  tags: string[];
-  year: string;
-  description?: string; // 블로그 본문
-  content?: string; // 추가 콘텐츠 (긴 글)
-}
+export type ArchiveItem = Omit<DetailItem, 'type'> & {
+  type: DetailItem['type'] | 'website';
+};
+
+const isDetailItem = (item: ArchiveItem): item is DetailItem => item.type !== 'website';
 
 // Jon Rafman style Archive Grid - Text-based minimal list
 const ArchiveGrid: React.FC = () => {
   const DETAIL_HISTORY_STATE_KEY = 'archiveDetailId';
   const [items, setItems] = React.useState<ArchiveItem[]>([]);
   const [loading, setLoading] = React.useState(true);
-  const [selectedItem, setSelectedItem] = React.useState<ArchiveItem | null>(null);
+  const [selectedItem, setSelectedItem] = React.useState<DetailItem | null>(null);
+  const [failed, setFailed] = React.useState(false);
 
-  // Archive 데이터 로드 (항상 Cloudflare Pages KV 사용)
   React.useEffect(() => {
-    console.log('🔄 Loading archive data...');
-    
-    // 항상 Cloudflare Pages KV 사용 (로컬과 Cloudflare 동기화)
-    const hostname = window.location.hostname;
-    const isLocalhost = hostname === 'localhost' || hostname === '127.0.0.1';
-    
-    // 항상 Functions 경로를 사용하되, 로컬에서는 프록시를 통해 접근
-    const apiUrl: string = isLocalhost
-      ? '/api/archive'
-      : '/api/archive';
-    
-    console.log('🌐 Fetching from:', apiUrl);
-    console.log('📍 Current origin:', window.location.origin);
-    console.log('🏷️ Environment:', { isLocalhost });
-    
-    fetch(apiUrl, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-      cache: 'no-store', // 캐시 사용 안 함
-    })
-      .then(res => {
-        console.log('📡 Response status:', res.status);
-        console.log('📦 Response type:', res.type);
-        console.log('✅ Response ok:', res.ok);
-        console.log('📝 Response headers:', Array.from(res.headers.entries()));
-        
-        if (!res.ok) {
-          throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        
-        return res.json();
+    fetch('/api/archive', { cache: 'no-store' })
+      .then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
       })
-      .then(data => {
-        console.log('✅ Archive data loaded:', data);
-        console.log('📊 Number of items:', data.length);
-        console.log('🔍 First item:', data[0]);
-
-        // id 기준 내림차순 정렬(최근 항목이 위로)
-        const sorted = [...data].sort((a: ArchiveItem, b: ArchiveItem) => b.id - a.id);
-        setItems(sorted);
-        setLoading(false);
+      .then((data: ArchiveItem[]) => {
+        setItems([...data].sort((first, second) => second.id - first.id));
       })
-      .catch(err => {
-        console.error('❌ Failed to load archive data:', err);
-        console.error('❌ Error message:', err.message);
-        console.error('❌ Error stack:', err.stack);
-        setLoading(false);
-      });
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false));
   }, []);
 
   // 타입별 아이콘
@@ -94,7 +43,7 @@ const ArchiveGrid: React.FC = () => {
 
   // 아이템 클릭 핸들러
   const handleItemClick = (item: ArchiveItem) => {
-    if (item.type === 'website') {
+    if (!isDetailItem(item)) {
       // website 타입은 새 탭에서 열기
       window.open(item.url, '_blank', 'noopener,noreferrer');
     } else {
@@ -130,7 +79,7 @@ const ArchiveGrid: React.FC = () => {
       }
 
       const nextItem = items.find((entry) => entry.id === Number(nextDetailId)) ?? null;
-      setSelectedItem(nextItem);
+      setSelectedItem(nextItem && isDetailItem(nextItem) ? nextItem : null);
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -153,10 +102,7 @@ const ArchiveGrid: React.FC = () => {
             className="text-white/60 text-sm"
             style={{ fontFamily: 'Dotum, "돋움", sans-serif' }}
           >
-            아직 프로젝트가 없습니다.
-          </p>
-          <p className="text-xs text-white/50 mt-2 font-mono">
-            Press Ctrl+Shift+A
+            {failed ? '목록을 불러오지 못했습니다. 새로고침해 주세요.' : '아직 프로젝트가 없습니다.'}
           </p>
         </div>
       </div>

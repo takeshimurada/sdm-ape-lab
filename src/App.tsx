@@ -91,24 +91,12 @@ const App: React.FC = () => {
     setCurrentView('HOME');
   }, []);
 
-  // 🔐 Admin authentication helper
-  const promptAdminPassword = useCallback(() => {
-    const password = prompt('🔐 관리자 비밀번호를 입력하세요:');
-    
-    if (password === 'sdmapelab2025') {
-      setCurrentView('ADMIN');
-      return true;
-    } else if (password !== null) {
-      alert('❌ 비밀번호가 틀렸습니다.');
-    }
-    return false;
-  }, []);
 
   useEffect(() => {
     // Check URL parameter for admin access: ?admin
     const urlParams = new URLSearchParams(window.location.search);
     if (urlParams.has('admin')) {
-      promptAdminPassword();
+      setCurrentView('ADMIN');
     }
 
     // Ultra-fast cursor movement using RAF for 60fps+ performance
@@ -136,7 +124,7 @@ const App: React.FC = () => {
       // Ctrl+Shift+A or Ctrl+Shift+E
       if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a' || e.key === 'E' || e.key === 'e')) {
         e.preventDefault();
-        promptAdminPassword();
+        setCurrentView('ADMIN');
       }
     };
 
@@ -157,7 +145,7 @@ const App: React.FC = () => {
       cancelAnimationFrame(rafId);
       clearTimeout(timer);
     };
-  }, [promptAdminPassword]);
+  }, []);
 
   return (
     <div className="relative w-full h-[100dvh] min-h-[100dvh] bg-[#010101] text-white overflow-hidden select-none font-sans cursor-none">
